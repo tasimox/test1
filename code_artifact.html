@@ -1,0 +1,1432 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PocketBeat - モバイル音楽プレイヤー</title>
+    <!-- PWA / ホーム画面追加用のメタタグ -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="PocketBeat">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#020617">
+    <link id="manifest-link" rel="manifest">
+    <link id="apple-touch-icon" rel="apple-touch-icon">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            background-color: #030712;
+            background-image: 
+                radial-gradient(circle at 15% 15%, rgba(16, 185, 129, 0.12) 0%, transparent 45%),
+                radial-gradient(circle at 85% 80%, rgba(99, 102, 241, 0.12) 0%, transparent 45%);
+        }
+        /* カスタムスクロールバー非表示 */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* シークバーのカスタマイズ（ネオングロー） */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #34d399;
+            border: 2px solid #ffffff;
+            cursor: pointer;
+            margin-top: -6px;
+            box-shadow: 0 0 12px rgba(52, 211, 153, 0.9);
+            transition: transform 0.15s ease;
+        }
+        input[type=range]:active::-webkit-slider-thumb {
+            transform: scale(1.25);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: rgba(51, 65, 85, 0.7);
+            border-radius: 999px;
+        }
+        /* 再生中イコライザーアニメーション */
+        @keyframes eq {
+            0%, 100% { height: 4px; }
+            50% { height: 16px; }
+        }
+        .eq-bar-1 { animation: eq 0.8s ease-in-out infinite; }
+        .eq-bar-2 { animation: eq 0.6s ease-in-out infinite 0.2s; }
+        .eq-bar-3 { animation: eq 0.9s ease-in-out infinite 0.4s; }
+
+        /* レコード回転アニメーション */
+        @keyframes spinSlow {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .animate-spin-slow {
+            animation: spinSlow 8s linear infinite;
+        }
+        .animate-paused {
+            animation-play-state: paused;
+        }
+
+        /* ガラス質感カード */
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.65);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .glass-card {
+            background: linear-gradient(145deg, rgba(30, 41, 59, 0.55), rgba(15, 23, 42, 0.75));
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.07);
+            box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.4);
+        }
+
+        /* 洗練されたヘッダーアクションボタン */
+        .btn-cockpit {
+            background: linear-gradient(135deg, rgba(30, 41, 59, 0.9) 0%, rgba(15, 23, 42, 0.95) 100%);
+            box-shadow: 
+                inset 0 1px 0 0 rgba(255, 255, 255, 0.15),
+                0 4px 12px rgba(0, 0, 0, 0.4),
+                0 0 15px rgba(56, 189, 248, 0.15);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            position: relative;
+            overflow: hidden;
+        }
+        .btn-cockpit::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(90deg, transparent, rgba(56, 189, 248, 0.15), transparent);
+            transform: translateX(-100%);
+            transition: transform 0.6s ease;
+        }
+        .btn-cockpit:hover::before {
+            transform: translateX(100%);
+        }
+
+        .btn-add-track {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            box-shadow: 
+                inset 0 1px 0 0 rgba(255, 255, 255, 0.45),
+                0 4px 16px rgba(16, 185, 129, 0.35);
+            border: 1px solid rgba(110, 231, 183, 0.5);
+        }
+        .btn-add-track:hover {
+            background: linear-gradient(135deg, #34d399 0%, #10b981 100%);
+            box-shadow: 
+                inset 0 1px 0 0 rgba(255, 255, 255, 0.6),
+                0 6px 20px rgba(16, 185, 129, 0.5);
+        }
+    </style>
+</head>
+<body class="text-slate-100 h-screen flex flex-col overflow-hidden">
+
+    <!-- ヘッダー -->
+    <header class="px-4 py-3.5 glass-panel border-b border-white/10 flex items-center justify-between z-20">
+        <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-500 via-teal-400 to-cyan-300 flex items-center justify-center shadow-lg shadow-emerald-500/30 ring-1 ring-white/20">
+                <i data-lucide="audio-waveform" class="w-5 h-5 text-slate-950 stroke-[2.5]"></i>
+            </div>
+            <div>
+                <h1 class="font-extrabold text-lg tracking-tight bg-gradient-to-r from-white via-emerald-100 to-teal-300 bg-clip-text text-transparent leading-none">PocketBeat</h1>
+                <span class="text-[9px] font-semibold tracking-widest text-emerald-400/80 uppercase">Hi-Res Local Audio</span>
+            </div>
+        </div>
+        
+        <!-- 音楽追加ボタン群 -->
+        <div class="flex items-center gap-2">
+            <!-- 車載モードボタン（コックピットスイッチ風） -->
+            <button id="btn-drive-mode" type="button" class="btn-cockpit group flex items-center gap-2 active:scale-95 transition-all text-sky-200 font-bold text-xs px-3.5 py-2 rounded-xl cursor-pointer" title="車載（ドライブ）モード">
+                <span class="relative flex h-2 w-2">
+                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-sky-400 opacity-75"></span>
+                    <span class="relative inline-flex rounded-full h-2 w-2 bg-sky-400 shadow-[0_0_8px_#38bdf8]"></span>
+                </span>
+                <i data-lucide="car-front" class="w-4 h-4 text-sky-300 group-hover:scale-110 transition-transform"></i>
+                <span class="tracking-wider">DRIVE</span>
+            </button>
+
+            <!-- ヘルプボタン -->
+            <button id="btn-help-import" type="button" class="p-2 bg-slate-900/90 hover:bg-slate-800 active:scale-95 transition-all text-slate-400 hover:text-emerald-300 border border-white/10 rounded-xl cursor-pointer shadow-inner" title="一括読み込みの方法">
+                <i data-lucide="help-circle" class="w-4 h-4"></i>
+            </button>
+
+            <!-- 全画面切り替えボタン -->
+            <button id="btn-fullscreen" type="button" class="p-2 bg-slate-900/90 hover:bg-slate-800 active:scale-95 transition-all text-slate-400 hover:text-emerald-300 border border-white/10 rounded-xl cursor-pointer shadow-inner" title="全画面表示の切り替え">
+                <i id="icon-fullscreen-enter" data-lucide="maximize" class="w-4 h-4"></i>
+                <i id="icon-fullscreen-exit" data-lucide="minimize" class="w-4 h-4 hidden"></i>
+            </button>
+
+            <!-- 曲を追加ボタン（メタリック・エメラルド） -->
+            <label for="audio-input" class="btn-add-track group flex items-center gap-1.5 active:scale-95 transition-all text-slate-950 font-extrabold text-xs sm:text-sm px-3.5 py-2 rounded-xl cursor-pointer">
+                <div class="w-4 h-4 rounded-md bg-slate-950/15 flex items-center justify-center group-hover:rotate-90 transition-transform duration-300">
+                    <i data-lucide="plus" class="w-3.5 h-3.5 stroke-[3]"></i>
+                </div>
+                <span class="tracking-tight">曲を追加</span>
+            </label>
+            <input type="file" id="audio-input" accept="audio/*" multiple class="hidden">
+        </div>
+    </header>
+
+    <!-- タブナビゲーション (全曲 / プレイリスト) -->
+    <nav class="flex px-4 pt-2.5 bg-slate-950/60 backdrop-blur-md border-b border-white/5 gap-6">
+        <button id="tab-all" class="pb-2.5 text-sm font-bold border-b-2 border-emerald-400 text-emerald-400 transition-all flex items-center gap-2">
+            <i data-lucide="disc" class="w-4 h-4"></i>
+            <span>すべての曲</span>
+            <span id="all-count" class="text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full">0</span>
+        </button>
+        <button id="tab-playlists" class="pb-2.5 text-sm font-bold border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition-all flex items-center gap-2">
+            <i data-lucide="list-music" class="w-4 h-4"></i>
+            <span>プレイリスト</span>
+            <span id="playlist-count" class="text-[11px] font-bold bg-slate-800/80 text-slate-300 px-2 py-0.5 rounded-full">0</span>
+        </button>
+    </nav>
+
+    <!-- メインコンテンツエリア -->
+    <main class="flex-1 overflow-y-auto no-scrollbar pb-44 relative">
+        
+        <!-- ビュー1: すべての曲 -->
+        <div id="view-all" class="p-4 space-y-2">
+            <!-- 空の状態 -->
+            <div id="empty-all" class="flex flex-col items-center justify-center py-16 text-center px-4">
+                <div class="w-16 h-16 rounded-full bg-slate-900 border border-slate-800 flex items-center justify-center mb-4 text-slate-500">
+                    <i data-lucide="folder-open" class="w-8 h-8"></i>
+                </div>
+                <p class="text-slate-300 font-medium mb-1">まだ曲がありません</p>
+                <p class="text-slate-500 text-xs max-w-xs leading-relaxed">右上の「曲を追加」からMusicフォルダを開き、曲を全選択するとまとめて登録できます。</p>
+            </div>
+            <!-- 曲リストコンテナ -->
+            <div id="all-tracks-list" class="space-y-2"></div>
+        </div>
+
+        <!-- ビュー2: プレイリスト一覧 -->
+        <div id="view-playlists" class="p-4 hidden space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button id="btn-create-playlist" class="w-full py-3.5 px-4 rounded-2xl bg-slate-900 hover:bg-slate-800/80 border border-dashed border-slate-700 flex items-center justify-center gap-2 text-emerald-400 font-medium text-sm transition-all active:scale-[0.99]">
+                    <i data-lucide="folder-plus" class="w-5 h-5"></i>
+                    <span>新しいプレイリストを作成</span>
+                </button>
+                <button id="btn-create-random-playlist" class="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-indigo-500/15 to-emerald-500/15 hover:from-indigo-500/25 hover:to-emerald-500/25 border border-emerald-500/30 flex items-center justify-center gap-2 text-emerald-300 font-medium text-sm transition-all active:scale-[0.99]">
+                    <i data-lucide="sparkles" class="w-5 h-5 text-emerald-400"></i>
+                    <span>ランダム10曲で作成</span>
+                </button>
+            </div>
+            <div id="playlists-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+        </div>
+
+        <!-- ビュー3: プレイリスト詳細 -->
+        <div id="view-playlist-detail" class="p-4 hidden space-y-4">
+            <div class="flex items-center justify-between bg-slate-900/90 p-3.5 rounded-2xl border border-slate-800">
+                <div class="flex items-center gap-3 overflow-hidden">
+                    <button id="btn-back-playlists" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300">
+                        <i data-lucide="arrow-left" class="w-5 h-5"></i>
+                    </button>
+                    <div class="truncate">
+                        <h2 id="detail-playlist-name" class="font-bold text-base truncate">プレイリスト名</h2>
+                        <p id="detail-playlist-count" class="text-xs text-slate-400">0曲</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button id="btn-add-random-to-current" class="px-3 py-2 rounded-full bg-slate-800 hover:bg-slate-700 text-emerald-400 text-xs font-semibold flex items-center gap-1 active:scale-95 transition-all" title="ランダムに10曲追加">
+                        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                        <span>+10曲</span>
+                    </button>
+                    <button id="btn-play-playlist" class="p-2.5 rounded-full bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20 active:scale-95">
+                        <i data-lucide="play" class="w-4 h-4 fill-current"></i>
+                    </button>
+                    <button id="btn-delete-playlist" class="p-2.5 rounded-full bg-slate-800 hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 transition-colors">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div id="detail-tracks-list" class="space-y-2"></div>
+            <div id="empty-detail" class="hidden text-center py-12 text-slate-500 text-sm">
+                このプレイリストにはまだ曲がありません。<br>「すべての曲」タブの各曲メニュー（⋮）から追加できます。
+            </div>
+        </div>
+
+    </main>
+
+    <!-- 下部固定プレイヤーコントロール -->
+    <footer class="fixed bottom-0 inset-x-0 glass-panel border-t border-white/10 px-4 pt-3 pb-5 z-30 shadow-[0_-10px_40px_rgba(0,0,0,0.6)]">
+        <div class="max-w-lg mx-auto space-y-2.5">
+            <!-- 曲情報 & 時間 -->
+            <div class="flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 overflow-hidden flex-1">
+                    <div id="player-art" class="w-12 h-12 rounded-2xl bg-slate-800/90 flex items-center justify-center shrink-0 border border-white/10 shadow-inner">
+                        <i data-lucide="disc-3" class="w-6 h-6 text-slate-500"></i>
+                    </div>
+                    <div class="truncate">
+                        <div id="player-title" class="font-bold text-sm text-white truncate tracking-tight">再生中の曲はありません</div>
+                        <div id="player-subtitle" class="text-xs text-emerald-400/80 font-medium truncate">曲を選択して再生</div>
+                    </div>
+                </div>
+                <div class="text-xs font-mono font-semibold text-slate-300 bg-slate-950/60 px-2.5 py-1 rounded-lg border border-white/5 shrink-0">
+                    <span id="time-current" class="text-emerald-400">0:00</span> <span class="text-slate-600">/</span> <span id="time-total">0:00</span>
+                </div>
+            </div>
+
+            <!-- シークバー -->
+            <div class="relative flex items-center py-0.5">
+                <input type="range" id="seek-bar" value="0" min="0" max="100" step="0.1" class="w-full" disabled>
+            </div>
+
+            <!-- 操作ボタン -->
+            <div class="flex items-center justify-between px-2 pt-0.5">
+                <!-- シャッフル -->
+                <button id="btn-shuffle" class="p-2.5 text-slate-400 hover:text-white transition-colors rounded-full hover:bg-white/5" title="シャッフル">
+                    <i data-lucide="shuffle" class="w-4 h-4"></i>
+                </button>
+
+                <!-- 前の曲 -->
+                <button id="btn-prev" class="p-2.5 text-slate-200 hover:text-white active:scale-90 transition-transform rounded-full hover:bg-white/5">
+                    <i data-lucide="skip-back" class="w-6 h-6 fill-current"></i>
+                </button>
+
+                <!-- 再生 / 一時停止 -->
+                <button id="btn-play-pause" class="w-14 h-14 rounded-full bg-gradient-to-tr from-emerald-500 to-teal-300 hover:brightness-110 text-slate-950 flex items-center justify-center shadow-[0_0_25px_rgba(16,185,129,0.45)] ring-2 ring-white/20 active:scale-95 transition-all">
+                    <i id="icon-play" data-lucide="play" class="w-7 h-7 fill-current ml-0.5"></i>
+                    <i id="icon-pause" data-lucide="pause" class="w-7 h-7 fill-current hidden"></i>
+                </button>
+
+                <!-- 次の曲 -->
+                <button id="btn-next" class="p-2.5 text-slate-200 hover:text-white active:scale-90 transition-transform rounded-full hover:bg-white/5">
+                    <i data-lucide="skip-forward" class="w-6 h-6 fill-current"></i>
+                </button>
+
+                <!-- リピート -->
+                <button id="btn-repeat" class="p-2.5 text-slate-400 hover:text-white transition-colors rounded-full hover:bg-white/5 relative" title="リピート">
+                    <i data-lucide="repeat" class="w-4 h-4"></i>
+                    <span id="repeat-one-badge" class="hidden absolute top-1.5 right-1.5 text-[9px] font-extrabold bg-emerald-400 text-slate-950 w-3.5 h-3.5 rounded-full flex items-center justify-center shadow">1</span>
+                </button>
+            </div>
+        </div>
+    </footer>
+
+    <!-- モーダル1: 新規プレイリスト作成 -->
+    <div id="modal-create-playlist" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-sm p-5 space-y-4 shadow-2xl">
+            <h3 class="font-bold text-base">新しいプレイリスト</h3>
+            <input type="text" id="input-playlist-name" placeholder="プレイリスト名を入力..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+            <div class="flex justify-end gap-2 pt-2">
+                <button id="btn-cancel-create" class="px-4 py-2 rounded-xl text-sm text-slate-400 hover:bg-slate-800">キャンセル</button>
+                <button id="btn-confirm-create" class="px-4 py-2 rounded-xl text-sm font-semibold bg-emerald-500 text-slate-950 hover:bg-emerald-400">作成</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- モーダル2: プレイリストへ追加 / 曲の操作 -->
+    <div id="modal-track-menu" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 hidden flex items-end sm:items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-sm p-5 space-y-4 shadow-2xl">
+            <div class="border-b border-slate-800 pb-3">
+                <p class="text-xs text-slate-400">選択中の曲</p>
+                <h3 id="menu-track-title" class="font-bold text-sm truncate mt-0.5">曲名</h3>
+            </div>
+            
+            <div class="space-y-1.5 max-h-48 overflow-y-auto">
+                <p class="text-xs font-semibold text-slate-400 mb-2">プレイリストに追加:</p>
+                <div id="menu-playlist-options" class="space-y-1.5"></div>
+            </div>
+
+            <div class="pt-2 border-t border-slate-800 flex flex-col gap-2">
+                <button id="btn-delete-track-permanently" class="w-full py-2.5 px-3 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-sm font-medium flex items-center justify-center gap-2">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    <span>アプリからこの曲を削除</span>
+                </button>
+                <button id="btn-close-track-menu" class="w-full py-2.5 rounded-xl bg-slate-800 text-slate-300 text-sm font-medium">閉じる</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- カスタムトースト通知 -->
+    <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 bg-slate-800 border border-slate-700 text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-xl z-50 transition-all duration-300 opacity-0 pointer-events-none">
+        通知メッセージ
+    </div>
+
+    <!-- モーダル4: 車載（ドライブ）モード 全画面UI -->
+    <div id="modal-drive-mode" class="fixed inset-0 bg-[#020617] z-50 hidden flex flex-col justify-between p-5 select-none overflow-hidden">
+        <!-- 背景アンビエント発光 -->
+        <div class="absolute -top-24 -left-24 w-80 h-80 bg-emerald-500/15 rounded-full blur-3xl pointer-events-none"></div>
+        <div class="absolute -bottom-24 -right-24 w-80 h-80 bg-indigo-500/15 rounded-full blur-3xl pointer-events-none"></div>
+
+        <!-- 上部バー -->
+        <div class="flex items-center justify-between z-10">
+            <div class="flex items-center gap-2.5">
+                <span class="w-3 h-3 rounded-full bg-emerald-400 shadow-[0_0_12px_#34d399] animate-pulse"></span>
+                <span class="font-black text-base tracking-widest text-white">COCKPIT MODE</span>
+                <span id="wake-lock-badge" class="text-[11px] font-bold bg-emerald-500/15 text-emerald-300 px-2.5 py-0.5 rounded-full border border-emerald-500/30 hidden">画面常時点灯</span>
+            </div>
+            <button id="btn-close-drive-mode" class="flex items-center gap-1.5 glass-card hover:bg-slate-800 active:scale-95 text-slate-200 font-bold text-sm px-4 py-2.5 rounded-2xl">
+                <i data-lucide="x" class="w-5 h-5"></i>
+                <span>戻る</span>
+            </button>
+        </div>
+
+        <!-- 中央: 回転レコード風アート＆大きな曲情報 -->
+        <div class="my-auto text-center space-y-5 px-2 z-10">
+            <!-- 回転ディスクビジュアル -->
+            <div class="relative w-28 h-28 mx-auto flex items-center justify-center">
+                <div id="drive-disc-ring" class="absolute inset-0 rounded-full bg-gradient-to-tr from-emerald-500 via-teal-400 to-indigo-500 p-1 shadow-[0_0_35px_rgba(16,185,129,0.3)] animate-spin-slow animate-paused">
+                    <div class="w-full h-full rounded-full bg-slate-950 flex items-center justify-center border border-white/10">
+                        <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-emerald-400 to-teal-300 flex items-center justify-center shadow-inner">
+                            <div class="w-3 h-3 rounded-full bg-slate-950"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="inline-flex items-center gap-2 px-4 py-1 rounded-full glass-card text-xs font-bold text-emerald-300">
+                <i data-lucide="radio" class="w-3.5 h-3.5 text-emerald-400"></i>
+                <span id="drive-queue-info">再生待機中</span>
+            </div>
+
+            <h2 id="drive-track-title" class="text-2xl sm:text-4xl font-black text-white leading-tight line-clamp-2 break-words drop-shadow">
+                曲を選択してください
+            </h2>
+
+            <div class="space-y-2 max-w-md mx-auto">
+                <div class="flex justify-between text-sm font-mono font-bold px-1">
+                    <span id="drive-time-current" class="text-emerald-400">0:00</span>
+                    <span id="drive-time-total" class="text-slate-400">0:00</span>
+                </div>
+                <!-- ネオン発光プログレスバー -->
+                <div class="w-full bg-slate-800/90 h-3.5 rounded-full overflow-hidden p-0.5 border border-white/10">
+                    <div id="drive-progress-bar" class="bg-gradient-to-r from-emerald-400 to-cyan-300 h-full w-0 rounded-full shadow-[0_0_12px_#34d399] transition-all duration-200"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 下部: 特大操作ボタン群（わき見運転防止） -->
+        <div class="space-y-3 max-w-lg mx-auto w-full pb-2 z-10">
+            <!-- 1段目: 前の曲 / 再生・一時停止 / 次の曲 -->
+            <div class="grid grid-cols-3 gap-3 h-28">
+                <button id="drive-btn-prev" class="rounded-3xl glass-card hover:bg-slate-800 active:scale-95 flex flex-col items-center justify-center gap-1.5 text-slate-100 transition-transform">
+                    <i data-lucide="skip-back" class="w-9 h-9 fill-current"></i>
+                    <span class="text-xs font-bold text-slate-400">前の曲</span>
+                </button>
+
+                <button id="drive-btn-play-pause" class="rounded-3xl bg-gradient-to-tr from-emerald-500 to-teal-300 hover:brightness-110 active:scale-95 text-slate-950 flex flex-col items-center justify-center gap-1 shadow-[0_0_30px_rgba(16,185,129,0.4)] ring-2 ring-white/30 transition-transform">
+                    <i id="drive-icon-play" data-lucide="play" class="w-11 h-11 fill-current ml-1"></i>
+                    <i id="drive-icon-pause" data-lucide="pause" class="w-11 h-11 fill-current hidden"></i>
+                    <span id="drive-play-label" class="text-xs font-black tracking-wide">再生</span>
+                </button>
+
+                <button id="drive-btn-next" class="rounded-3xl glass-card hover:bg-slate-800 active:scale-95 flex flex-col items-center justify-center gap-1.5 text-slate-100 transition-transform">
+                    <i data-lucide="skip-forward" class="w-9 h-9 fill-current"></i>
+                    <span class="text-xs font-bold text-slate-400">次の曲</span>
+                </button>
+            </div>
+
+            <!-- 2段目: ランダム10曲ミックス即時再生 / シャッフル切替 -->
+            <div class="grid grid-cols-2 gap-3 h-16">
+                <button id="drive-btn-quick-mix" class="rounded-2xl bg-gradient-to-r from-indigo-500/25 to-purple-500/25 hover:from-indigo-500/35 hover:to-purple-500/35 active:scale-95 border border-indigo-400/40 text-indigo-200 font-bold text-sm flex items-center justify-center gap-2 shadow-lg">
+                    <i data-lucide="sparkles" class="w-5 h-5 text-indigo-300"></i>
+                    <span>ランダム10曲再生</span>
+                </button>
+                <button id="drive-btn-shuffle" class="rounded-2xl glass-card active:scale-95 text-slate-300 font-bold text-sm flex items-center justify-center gap-2">
+                    <i data-lucide="shuffle" class="w-5 h-5"></i>
+                    <span id="drive-shuffle-label">シャッフル: OFF</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- モーダル3: フォルダ内一括読み込みガイド -->
+    <div id="modal-help-import" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-sm p-5 space-y-4 shadow-2xl">
+            <div class="flex items-center gap-2 text-emerald-400 font-bold text-base">
+                <i data-lucide="folder-check" class="w-5 h-5"></i>
+                <h3>Musicフォルダを一括で読み込む方法</h3>
+            </div>
+            <div class="space-y-3 text-xs text-slate-300 leading-relaxed">
+                <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-1">
+                    <p class="font-bold text-emerald-400">📱 Androidの場合</p>
+                    <p>1. 右上の「＋曲を追加」をタップ</p>
+                    <p>2. 左上「≡」からスマホ本体の <b>Music</b> フォルダを開く</p>
+                    <p>3. どれか1曲を<b>長押し</b> → 右上の「⋮」から<b>「すべて選択」</b>をタップして「選択」を押す</p>
+                    <p class="text-emerald-300/90 pt-1">💡 <b>サブフォルダも含める裏ワザ:</b> 選択画面の右上「🔍」で <b>.mp3</b> や <b>.m4a</b> と検索すると、サブフォルダ内の全曲もまとめて全選択できます！</p>
+                </div>
+                <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-1">
+                    <p class="font-bold text-emerald-400">🍎 iPhoneの場合</p>
+                    <p>1. 「＋曲を追加」→「ファイルを選択」</p>
+                    <p>2. <b>Music</b> フォルダを開き、右上「…」→「選択」→左上<b>「すべて選択」</b>→「開く」</p>
+                </div>
+            </div>
+            <button id="btn-close-help" class="w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-semibold text-sm">わかった</button>
+        </div>
+    </div>
+
+    <!-- オーディオ要素 -->
+    <audio id="audio-player" preload="metadata"></audio>
+
+    <script>
+        /**
+         * PocketBeat - IndexedDBを用いたローカル音楽プレイヤー＆プレイリスト管理
+         */
+
+        // ==========================================
+        // 1. IndexedDB データベース管理
+        // ==========================================
+        const DB_NAME = 'PocketBeatDB';
+        const DB_VERSION = 1;
+        let db = null;
+
+        function initDB() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open(DB_NAME, DB_VERSION);
+                request.onupgradeneeded = (e) => {
+                    const database = e.target.result;
+                    if (!database.objectStoreNames.contains('tracks')) {
+                        database.createObjectStore('tracks', { keyPath: 'id' });
+                    }
+                    if (!database.objectStoreNames.contains('playlists')) {
+                        database.createObjectStore('playlists', { keyPath: 'id' });
+                    }
+                };
+                request.onsuccess = (e) => {
+                    db = e.target.result;
+                    resolve(db);
+                };
+                request.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        // 汎用DB操作ヘルパー
+        const dbOp = {
+            getAll: (storeName) => new Promise((resolve, reject) => {
+                const tx = db.transaction(storeName, 'readonly');
+                const req = tx.objectStore(storeName).getAll();
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+            }),
+            put: (storeName, item) => new Promise((resolve, reject) => {
+                const tx = db.transaction(storeName, 'readwrite');
+                const req = tx.objectStore(storeName).put(item);
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+            }),
+            delete: (storeName, id) => new Promise((resolve, reject) => {
+                const tx = db.transaction(storeName, 'readwrite');
+                const req = tx.objectStore(storeName).delete(id);
+                req.onsuccess = () => resolve();
+                req.onerror = () => reject(req.error);
+            })
+        };
+
+        // ==========================================
+        // 2. アプリケーション状態 (State)
+        // ==========================================
+        let tracks = [];          // { id, name, type, blob, duration, addedAt }
+        let playlists = [];       // { id, name, trackIds: [] }
+        let playQueue = [];       // 現在再生中のキュー (trackIdの配列)
+        let currentIndex = -1;    // playQueue内のインデックス
+        let currentObjectUrl = null;
+        let isShuffle = false;
+        let repeatMode = 'all';   // 'none' | 'all' | 'one'
+        let activeTab = 'all';    // 'all' | 'playlists'
+        let activePlaylistId = null;
+        let selectedTrackIdForMenu = null;
+        let isSeeking = false;    // コツ3: シークバー操作中のガタつき防止フラグ
+        let wakeLock = null;      // 車載モード中の画面スリープ防止用
+
+        // DOM要素
+        const audio = document.getElementById('audio-player');
+        const seekBar = document.getElementById('seek-bar');
+
+        // ==========================================
+        // 3. 初期化 & データ読み込み
+        // ==========================================
+        function setupPWA() {
+            // アプリアイコンをCanvasで動的生成
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+            
+            // 背景グラデーション
+            const grad = ctx.createLinearGradient(0, 0, 512, 512);
+            grad.addColorStop(0, '#10b981');
+            grad.addColorStop(1, '#2dd4bf');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 512, 512);
+            
+            // 音符アイコン描画
+            ctx.fillStyle = '#020617';
+            ctx.beginPath();
+            ctx.arc(190, 350, 48, 0, Math.PI * 2);
+            ctx.arc(330, 320, 48, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillRect(222, 140, 16, 210);
+            ctx.fillRect(362, 110, 16, 210);
+            ctx.beginPath();
+            ctx.moveTo(222, 140);
+            ctx.lineTo(378, 110);
+            ctx.lineTo(378, 150);
+            ctx.lineTo(222, 180);
+            ctx.closePath();
+            ctx.fill();
+
+            const iconUrl = canvas.toDataURL('image/png');
+            document.getElementById('apple-touch-icon').href = iconUrl;
+
+            // Manifestを動的生成
+            const manifest = {
+                name: 'PocketBeat - モバイル音楽プレイヤー',
+                short_name: 'PocketBeat',
+                start_url: location.href,
+                display: 'standalone',
+                background_color: '#020617',
+                theme_color: '#020617',
+                icons: [{ src: iconUrl, sizes: '512x512', type: 'image/png' }]
+            };
+            const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+            document.getElementById('manifest-link').href = URL.createObjectURL(blob);
+        }
+
+        window.addEventListener('DOMContentLoaded', async () => {
+            setupPWA();
+            lucide.createIcons();
+            try {
+                await initDB();
+                await loadData();
+                renderAll();
+            } catch (err) {
+                console.error('DB初期化エラー:', err);
+                showToast('ストレージの初期化に失敗しました');
+            }
+            setupEventListeners();
+        });
+
+        async function loadData() {
+            tracks = await dbOp.getAll('tracks');
+            tracks.sort((a, b) => b.addedAt - a.addedAt);
+            playlists = await dbOp.getAll('playlists');
+            if (playQueue.length === 0 && tracks.length > 0) {
+                playQueue = tracks.map(t => t.id);
+            }
+        }
+
+        // ==========================================
+        // 4. ファイル読み込み & 保存処理
+        // ==========================================
+        async function handleFilesSelected(files) {
+            if (!files || files.length === 0) return;
+
+            // 音声ファイルのみフィルタリング
+            const audioFiles = Array.from(files).filter(file => 
+                file.type.startsWith('audio/') || file.name.match(/\.(mp3|m4a|wav|ogg|flac|aac)$/i)
+            );
+
+            if (audioFiles.length === 0) {
+                showToast('音楽ファイルが見つかりませんでした');
+                return;
+            }
+
+            showToast(`${audioFiles.length}件のファイルを保存中...`);
+            
+            // 重複登録防止用に既存の「曲名＋ファイルサイズ」セットを作成
+            const existingKeys = new Set(tracks.map(t => `${t.name}_${t.blob.size}`));
+            let addedCount = 0;
+            let skippedCount = 0;
+
+            for (const file of audioFiles) {
+                const cleanName = file.name.replace(/\.[^/.]+$/, "");
+                const dupKey = `${cleanName}_${file.size}`;
+
+                if (existingKeys.has(dupKey)) {
+                    skippedCount++;
+                    continue;
+                }
+
+                const id = 'trk_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
+                const trackObj = {
+                    id,
+                    name: cleanName,
+                    folder: '',
+                    type: file.type || 'audio/mpeg',
+                    blob: file,
+                    addedAt: Date.now()
+                };
+                await dbOp.put('tracks', trackObj);
+                existingKeys.add(dupKey);
+                addedCount++;
+            }
+
+            await loadData();
+            if (playQueue.length === 0) {
+                playQueue = tracks.map(t => t.id);
+            }
+            renderAll();
+
+            if (addedCount === 0 && skippedCount > 0) {
+                showToast(`すべて登録済みの曲でした（${skippedCount}曲スキップ）`);
+            } else if (skippedCount > 0) {
+                showToast(`${addedCount}曲を新規登録しました（${skippedCount}曲は登録済）`);
+            } else {
+                showToast(`${addedCount}曲をライブラリに保存しました`);
+            }
+        }
+
+        // ==========================================
+        // 5. オーディオ再生・キュー制御
+        // ==========================================
+        async function playTrackById(trackId, customQueue = null) {
+            if (customQueue) {
+                playQueue = [...customQueue];
+            }
+            const idx = playQueue.indexOf(trackId);
+            if (idx === -1) return;
+
+            const track = tracks.find(t => t.id === trackId);
+            if (!track) return;
+
+            currentIndex = idx;
+
+            if (currentObjectUrl) {
+                URL.revokeObjectURL(currentObjectUrl);
+            }
+            currentObjectUrl = URL.createObjectURL(track.blob);
+            audio.src = currentObjectUrl;
+
+            updatePlayerUI(track);
+            updateMediaSession(track);
+            renderAll();
+
+            try {
+                await audio.play();
+            } catch (err) {
+                console.error('再生エラー:', err);
+                showToast('再生に失敗しました');
+            }
+        }
+
+        function togglePlayPause() {
+            if (!audio.src) {
+                if (tracks.length > 0) {
+                    playTrackById(tracks[0].id, tracks.map(t => t.id));
+                } else {
+                    showToast('再生する曲を追加してください');
+                }
+                return;
+            }
+            if (audio.paused) {
+                audio.play();
+            } else {
+                audio.pause();
+            }
+        }
+
+        function playNext() {
+            if (playQueue.length === 0) return;
+            if (isShuffle) {
+                const nextIdx = Math.floor(Math.random() * playQueue.length);
+                playTrackById(playQueue[nextIdx]);
+                return;
+            }
+            let nextIdx = currentIndex + 1;
+            if (nextIdx >= playQueue.length) {
+                if (repeatMode === 'all') {
+                    nextIdx = 0;
+                } else {
+                    audio.pause();
+                    audio.currentTime = 0;
+                    return;
+                }
+            }
+            playTrackById(playQueue[nextIdx]);
+        }
+
+        function playPrev() {
+            if (playQueue.length === 0) return;
+            if (audio.currentTime > 3) {
+                audio.currentTime = 0;
+                return;
+            }
+            let prevIdx = currentIndex - 1;
+            if (prevIdx < 0) {
+                prevIdx = playQueue.length - 1;
+            }
+            playTrackById(playQueue[prevIdx]);
+        }
+
+        // スマホのロック画面・通知バー操作（Media Session API）対応
+        function updateMediaSession(track) {
+            if ('mediaSession' in navigator) {
+                navigator.mediaSession.metadata = new MediaMetadata({
+                    title: track.name,
+                    artist: 'PocketBeat ローカルライブラリ',
+                    album: 'マイミュージック'
+                });
+                navigator.mediaSession.setActionHandler('play', () => audio.play());
+                navigator.mediaSession.setActionHandler('pause', () => audio.pause());
+                navigator.mediaSession.setActionHandler('previoustrack', playPrev);
+                navigator.mediaSession.setActionHandler('nexttrack', playNext);
+            }
+        }
+
+        // ==========================================
+        // 6. UIレンダリング関数
+        // ==========================================
+        function renderAll() {
+            document.getElementById('all-count').textContent = tracks.length;
+            document.getElementById('playlist-count').textContent = playlists.length;
+            renderAllTracksList();
+            renderPlaylistsGrid();
+            if (activePlaylistId) {
+                renderPlaylistDetail(activePlaylistId);
+            }
+            lucide.createIcons();
+        }
+
+        function renderAllTracksList() {
+            const listEl = document.getElementById('all-tracks-list');
+            const emptyEl = document.getElementById('empty-all');
+            listEl.innerHTML = '';
+
+            if (tracks.length === 0) {
+                emptyEl.classList.remove('hidden');
+                return;
+            }
+            emptyEl.classList.add('hidden');
+
+            const currentTrackId = playQueue[currentIndex];
+
+            tracks.forEach(track => {
+                const isPlaying = track.id === currentTrackId;
+                const item = document.createElement('div');
+                item.className = `flex items-center justify-between p-3 rounded-2xl transition-all ${
+                    isPlaying 
+                    ? 'bg-gradient-to-r from-emerald-500/20 via-teal-500/10 to-slate-900/80 border border-emerald-400/50 shadow-[0_0_20px_rgba(16,185,129,0.15)]' 
+                    : 'glass-card hover:border-white/15'
+                }`;
+
+                item.innerHTML = `
+                    <div class="flex items-center gap-3.5 flex-1 min-w-0 cursor-pointer" onclick="playTrackById('${track.id}', tracks.map(t => t.id))">
+                        <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition-transform ${
+                            isPlaying ? 'bg-gradient-to-tr from-emerald-500 to-teal-300 text-slate-950 shadow-md shadow-emerald-500/30' : 'bg-slate-800/90 text-slate-400 border border-white/5'
+                        }">
+                            ${isPlaying && !audio.paused ? `
+                                <div class="flex items-end gap-0.5 h-4">
+                                    <span class="w-1 bg-slate-950 rounded-full eq-bar-1"></span>
+                                    <span class="w-1 bg-slate-950 rounded-full eq-bar-2"></span>
+                                    <span class="w-1 bg-slate-950 rounded-full eq-bar-3"></span>
+                                </div>
+                            ` : `<i data-lucide="music" class="w-5 h-5"></i>`}
+                        </div>
+                        <div class="truncate">
+                            <p class="font-bold text-sm truncate ${isPlaying ? 'text-emerald-300' : 'text-slate-100'}">${escapeHtml(track.name)}</p>
+                            <p class="text-[11px] text-slate-400 mt-0.5 truncate">${track.folder ? `📁 ${escapeHtml(track.folder)} ・ ` : ''}${formatFileSize(track.blob.size)}</p>
+                        </div>
+                    </div>
+                    <button onclick="openTrackMenu('${track.id}')" class="p-2 text-slate-400 hover:text-white rounded-xl active:bg-white/10 shrink-0 ml-2">
+                        <i data-lucide="more-vertical" class="w-5 h-5"></i>
+                    </button>
+                `;
+                listEl.appendChild(item);
+            });
+        }
+
+        function renderPlaylistsGrid() {
+            const gridEl = document.getElementById('playlists-grid');
+            gridEl.innerHTML = '';
+
+            playlists.forEach(pl => {
+                // 存在する曲のみカウント
+                const validTracks = pl.trackIds.filter(id => tracks.some(t => t.id === id));
+                const card = document.createElement('div');
+                card.className = 'bg-slate-900/80 hover:bg-slate-900 border border-slate-800 p-4 rounded-2xl flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all';
+                card.onclick = () => openPlaylistDetail(pl.id);
+                card.innerHTML = `
+                    <div class="flex items-center gap-3.5 min-w-0">
+                        <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-indigo-500/20 to-emerald-500/20 border border-slate-700/60 flex items-center justify-center text-emerald-400 shrink-0">
+                            <i data-lucide="list-music" class="w-6 h-6"></i>
+                        </div>
+                        <div class="truncate">
+                            <h3 class="font-bold text-sm text-slate-100 truncate">${escapeHtml(pl.name)}</h3>
+                            <p class="text-xs text-slate-400 mt-0.5">${validTracks.length} 曲</p>
+                        </div>
+                    </div>
+                    <i data-lucide="chevron-right" class="w-5 h-5 text-slate-500 shrink-0"></i>
+                `;
+                gridEl.appendChild(card);
+            });
+        }
+
+        function openPlaylistDetail(playlistId) {
+            activePlaylistId = playlistId;
+            document.getElementById('view-playlists').classList.add('hidden');
+            document.getElementById('view-playlist-detail').classList.remove('hidden');
+            renderPlaylistDetail(playlistId);
+            lucide.createIcons();
+        }
+
+        function renderPlaylistDetail(playlistId) {
+            const pl = playlists.find(p => p.id === playlistId);
+            if (!pl) return;
+
+            const validTrackIds = pl.trackIds.filter(id => tracks.some(t => t.id === id));
+            document.getElementById('detail-playlist-name').textContent = pl.name;
+            document.getElementById('detail-playlist-count').textContent = `${validTrackIds.length} 曲`;
+
+            const listEl = document.getElementById('detail-tracks-list');
+            const emptyEl = document.getElementById('empty-detail');
+            listEl.innerHTML = '';
+
+            if (validTrackIds.length === 0) {
+                emptyEl.classList.remove('hidden');
+                return;
+            }
+            emptyEl.classList.add('hidden');
+
+            const currentTrackId = playQueue[currentIndex];
+
+            validTrackIds.forEach((tid, index) => {
+                const track = tracks.find(t => t.id === tid);
+                const isPlaying = track.id === currentTrackId;
+                const item = document.createElement('div');
+                item.className = `flex items-center justify-between p-3 rounded-2xl border ${
+                    isPlaying ? 'bg-emerald-500/10 border-emerald-500/40' : 'bg-slate-900/60 border-slate-800/80'
+                }`;
+                item.innerHTML = `
+                    <div class="flex items-center gap-3 flex-1 min-w-0 cursor-pointer" onclick="playPlaylistFromIndex('${pl.id}', ${index})">
+                        <span class="text-xs font-mono text-slate-500 w-5 text-center">${index + 1}</span>
+                        <div class="truncate">
+                            <p class="font-medium text-sm truncate ${isPlaying ? 'text-emerald-400' : 'text-slate-100'}">${escapeHtml(track.name)}</p>
+                        </div>
+                    </div>
+                    <button onclick="removeTrackFromPlaylist('${pl.id}', '${track.id}')" class="p-2 text-slate-500 hover:text-rose-400 rounded-xl" title="プレイリストから外す">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                `;
+                listEl.appendChild(item);
+            });
+        }
+
+        function playPlaylistFromIndex(playlistId, index) {
+            const pl = playlists.find(p => p.id === playlistId);
+            if (!pl) return;
+            const validIds = pl.trackIds.filter(id => tracks.some(t => t.id === id));
+            if (validIds.length === 0) return;
+            playTrackById(validIds[index], validIds);
+        }
+
+        // ==========================================
+        // 7. プレイリスト作成・編集モーダル操作
+        // ==========================================
+        function pickRandomTrackIds(count = 10, excludeIds = []) {
+            const candidates = tracks.filter(t => !excludeIds.includes(t.id));
+            // Fisher-Yates シャッフル
+            const shuffled = [...candidates];
+            for (let i = shuffled.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+            }
+            return shuffled.slice(0, count).map(t => t.id);
+        }
+
+        async function createRandomPlaylist() {
+            if (tracks.length === 0) {
+                showToast('先に「曲を追加」から音楽を読み込んでください');
+                return;
+            }
+            const selectedIds = pickRandomTrackIds(10);
+            const now = new Date();
+            const dateStr = `${now.getMonth() + 1}/${now.getDate()} ${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`;
+            const newPl = {
+                id: 'pl_' + Date.now(),
+                name: `ランダムミックス (${dateStr})`,
+                trackIds: selectedIds
+            };
+            await dbOp.put('playlists', newPl);
+            await loadData();
+            renderAll();
+            openPlaylistDetail(newPl.id);
+            showToast(`ランダムに${selectedIds.length}曲選んでプレイリストを作成しました`);
+        }
+
+        async function addRandomTracksToPlaylist(playlistId) {
+            const pl = playlists.find(p => p.id === playlistId);
+            if (!pl) return;
+            if (tracks.length === 0) {
+                showToast('ライブラリに曲がありません');
+                return;
+            }
+            const addedIds = pickRandomTrackIds(10, pl.trackIds);
+            if (addedIds.length === 0) {
+                showToast('追加できる未登録の曲がありません');
+                return;
+            }
+            pl.trackIds.push(...addedIds);
+            await dbOp.put('playlists', pl);
+            await loadData();
+            renderAll();
+            showToast(`ランダムに${addedIds.length}曲を追加しました`);
+        }
+
+        async function createPlaylist(name) {
+            const trimmed = name.trim();
+            if (!trimmed) return;
+            const newPl = {
+                id: 'pl_' + Date.now(),
+                name: trimmed,
+                trackIds: []
+            };
+            await dbOp.put('playlists', newPl);
+            await loadData();
+            renderAll();
+            showToast(`プレイリスト「${trimmed}」を作成しました`);
+        }
+
+        function openTrackMenu(trackId) {
+            selectedTrackIdForMenu = trackId;
+            const track = tracks.find(t => t.id === trackId);
+            if (!track) return;
+
+            document.getElementById('menu-track-title').textContent = track.name;
+            const optionsEl = document.getElementById('menu-playlist-options');
+            optionsEl.innerHTML = '';
+
+            if (playlists.length === 0) {
+                optionsEl.innerHTML = `<p class="text-xs text-slate-500 py-2">プレイリストがありません。「プレイリスト」タブから作成してください。</p>`;
+            } else {
+                playlists.forEach(pl => {
+                    const isAdded = pl.trackIds.includes(trackId);
+                    const btn = document.createElement('button');
+                    btn.className = `w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm border transition-colors ${
+                        isAdded 
+                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300' 
+                        : 'bg-slate-950 border-slate-800 text-slate-200 hover:bg-slate-800'
+                    }`;
+                    btn.innerHTML = `
+                        <span class="truncate font-medium">${escapeHtml(pl.name)}</span>
+                        <i data-lucide="${isAdded ? 'check-circle-2' : 'plus-circle'}" class="w-4 h-4 shrink-0"></i>
+                    `;
+                    btn.onclick = () => toggleTrackInPlaylist(pl.id, trackId);
+                    optionsEl.appendChild(btn);
+                });
+            }
+
+            document.getElementById('modal-track-menu').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        async function toggleTrackInPlaylist(playlistId, trackId) {
+            const pl = playlists.find(p => p.id === playlistId);
+            if (!pl) return;
+
+            const idx = pl.trackIds.indexOf(trackId);
+            if (idx === -1) {
+                pl.trackIds.push(trackId);
+                showToast(`「${pl.name}」に追加しました`);
+            } else {
+                pl.trackIds.splice(idx, 1);
+                showToast(`「${pl.name}」から削除しました`);
+            }
+            await dbOp.put('playlists', pl);
+            await loadData();
+            openTrackMenu(trackId); // モーダル表示更新
+            renderAll();
+        }
+
+        async function removeTrackFromPlaylist(playlistId, trackId) {
+            const pl = playlists.find(p => p.id === playlistId);
+            if (!pl) return;
+            pl.trackIds = pl.trackIds.filter(id => id !== trackId);
+            await dbOp.put('playlists', pl);
+            await loadData();
+            renderAll();
+            showToast('プレイリストから曲を外しました');
+        }
+
+        async function deleteTrackPermanently(trackId) {
+            await dbOp.delete('tracks', trackId);
+            // 全プレイリストからもIDを除去
+            for (const pl of playlists) {
+                if (pl.trackIds.includes(trackId)) {
+                    pl.trackIds = pl.trackIds.filter(id => id !== trackId);
+                    await dbOp.put('playlists', pl);
+                }
+            }
+            if (playQueue[currentIndex] === trackId) {
+                audio.pause();
+                audio.src = '';
+                document.getElementById('player-title').textContent = '再生中の曲はありません';
+                document.getElementById('player-subtitle').textContent = '曲を選択して再生';
+            }
+            playQueue = playQueue.filter(id => id !== trackId);
+            await loadData();
+            document.getElementById('modal-track-menu').classList.add('hidden');
+            renderAll();
+            showToast('曲をアプリから削除しました');
+        }
+
+        // ==========================================
+        // 8. プレイヤーUI & イベントリスナー設定
+        // ==========================================
+        function updatePlayerUI(track) {
+            document.getElementById('player-title').textContent = track.name;
+            document.getElementById('player-subtitle').textContent = 'ローカルオーディオ';
+            const art = document.getElementById('player-art');
+            art.className = 'w-11 h-11 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center shrink-0 shadow-md shadow-emerald-500/20 text-slate-950';
+            art.innerHTML = `<i data-lucide="music" class="w-5 h-5"></i>`;
+            seekBar.disabled = false;
+
+            // 車載モードUIも同期更新
+            document.getElementById('drive-track-title').textContent = track.name;
+            document.getElementById('drive-queue-info').textContent = `再生中 (${currentIndex + 1} / ${playQueue.length}曲)`;
+            lucide.createIcons();
+        }
+
+        // 車載モードの開閉 & Wake Lock（画面常時点灯）制御
+        async function openDriveMode() {
+            document.getElementById('modal-drive-mode').classList.remove('hidden');
+            lucide.createIcons();
+            if ('wakeLock' in navigator) {
+                try {
+                    wakeLock = await navigator.wakeLock.request('screen');
+                    document.getElementById('wake-lock-badge').classList.remove('hidden');
+                } catch (e) {
+                    console.log('WakeLock未許可:', e);
+                }
+            }
+        }
+
+        function closeDriveMode() {
+            document.getElementById('modal-drive-mode').classList.add('hidden');
+            if (wakeLock) {
+                wakeLock.release().catch(() => {});
+                wakeLock = null;
+                document.getElementById('wake-lock-badge').classList.add('hidden');
+            }
+        }
+
+        function setupEventListeners() {
+            // 車載モード操作
+            document.getElementById('btn-drive-mode').addEventListener('click', openDriveMode);
+            document.getElementById('btn-close-drive-mode').addEventListener('click', closeDriveMode);
+            document.getElementById('drive-btn-play-pause').addEventListener('click', togglePlayPause);
+            document.getElementById('drive-btn-next').addEventListener('click', playNext);
+            document.getElementById('drive-btn-prev').addEventListener('click', playPrev);
+            document.getElementById('drive-btn-shuffle').addEventListener('click', () => {
+                document.getElementById('btn-shuffle').click();
+            });
+            document.getElementById('drive-btn-quick-mix').addEventListener('click', () => {
+                if (tracks.length === 0) {
+                    showToast('先に曲を追加してください');
+                    return;
+                }
+                const randomIds = pickRandomTrackIds(10);
+                playTrackById(randomIds[0], randomIds);
+                showToast(`ランダム${randomIds.length}曲を再生開始！`);
+            });
+
+            // 読み込みガイドモーダル
+            document.getElementById('btn-help-import').addEventListener('click', () => {
+                document.getElementById('modal-help-import').classList.remove('hidden');
+            });
+            document.getElementById('btn-close-help').addEventListener('click', () => {
+                document.getElementById('modal-help-import').classList.add('hidden');
+            });
+
+            // 全画面切り替え（Fullscreen API）
+            const btnFullscreen = document.getElementById('btn-fullscreen');
+            const updateFullscreenIcon = () => {
+                const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+                document.getElementById('icon-fullscreen-enter').classList.toggle('hidden', isFs);
+                document.getElementById('icon-fullscreen-exit').classList.toggle('hidden', !isFs);
+                btnFullscreen.classList.toggle('text-emerald-400', isFs);
+                btnFullscreen.classList.toggle('border-emerald-500/40', isFs);
+            };
+            btnFullscreen.addEventListener('click', async () => {
+                const docEl = document.documentElement;
+                const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+                try {
+                    if (!isFs) {
+                        if (docEl.requestFullscreen) {
+                            await docEl.requestFullscreen();
+                        } else if (docEl.webkitRequestFullscreen) {
+                            await docEl.webkitRequestFullscreen();
+                        } else {
+                            showToast('お使いのブラウザは全画面ボタンに未対応です');
+                        }
+                    } else {
+                        if (document.exitFullscreen) {
+                            await document.exitFullscreen();
+                        } else if (document.webkitExitFullscreen) {
+                            await document.webkitExitFullscreen();
+                        }
+                    }
+                } catch (err) {
+                    showToast('全画面表示に切り替えられませんでした');
+                }
+            });
+            document.addEventListener('fullscreenchange', updateFullscreenIcon);
+            document.addEventListener('webkitfullscreenchange', updateFullscreenIcon);
+
+            // ファイル選択
+            document.getElementById('audio-input').addEventListener('change', (e) => {
+                handleFilesSelected(e.target.files);
+                e.target.value = '';
+            });
+
+            // タブ切り替え
+            document.getElementById('tab-all').addEventListener('click', () => switchTab('all'));
+            document.getElementById('tab-playlists').addEventListener('click', () => switchTab('playlists'));
+
+            // プレイヤーコントロール
+            document.getElementById('btn-play-pause').addEventListener('click', togglePlayPause);
+            document.getElementById('btn-next').addEventListener('click', playNext);
+            document.getElementById('btn-prev').addEventListener('click', playPrev);
+
+            // シャッフル切り替え
+            document.getElementById('btn-shuffle').addEventListener('click', (e) => {
+                isShuffle = !isShuffle;
+                e.currentTarget.classList.toggle('text-emerald-400', isShuffle);
+                e.currentTarget.classList.toggle('text-slate-400', !isShuffle);
+                const driveShuffleBtn = document.getElementById('drive-btn-shuffle');
+                document.getElementById('drive-shuffle-label').textContent = isShuffle ? 'シャッフル: ON' : 'シャッフル: OFF';
+                driveShuffleBtn.classList.toggle('border-emerald-500', isShuffle);
+                driveShuffleBtn.classList.toggle('text-emerald-400', isShuffle);
+                showToast(isShuffle ? 'シャッフル: ON' : 'シャッフル: OFF');
+            });
+
+            // リピート切り替え ('all' -> 'one' -> 'none')
+            document.getElementById('btn-repeat').addEventListener('click', (e) => {
+                const badge = document.getElementById('repeat-one-badge');
+                if (repeatMode === 'all') {
+                    repeatMode = 'one';
+                    e.currentTarget.classList.add('text-emerald-400');
+                    e.currentTarget.classList.remove('text-slate-400');
+                    badge.classList.remove('hidden');
+                    showToast('1曲リピート');
+                } else if (repeatMode === 'one') {
+                    repeatMode = 'none';
+                    e.currentTarget.classList.remove('text-emerald-400');
+                    e.currentTarget.classList.add('text-slate-400');
+                    badge.classList.add('hidden');
+                    showToast('リピート: OFF');
+                } else {
+                    repeatMode = 'all';
+                    e.currentTarget.classList.add('text-emerald-400');
+                    e.currentTarget.classList.remove('text-slate-400');
+                    badge.classList.add('hidden');
+                    showToast('全曲リピート');
+                }
+            });
+            // 初期リピート状態UI反映
+            document.getElementById('btn-repeat').classList.add('text-emerald-400');
+
+            // オーディオイベント
+            audio.addEventListener('play', () => {
+                document.getElementById('icon-play').classList.add('hidden');
+                document.getElementById('icon-pause').classList.remove('hidden');
+                document.getElementById('drive-icon-play').classList.add('hidden');
+                document.getElementById('drive-icon-pause').classList.remove('hidden');
+                document.getElementById('drive-play-label').textContent = '一時停止';
+                document.getElementById('drive-disc-ring').classList.remove('animate-paused');
+                renderAllTracksList();
+                lucide.createIcons();
+            });
+
+            audio.addEventListener('pause', () => {
+                document.getElementById('icon-play').classList.remove('hidden');
+                document.getElementById('icon-pause').classList.add('hidden');
+                document.getElementById('drive-icon-play').classList.remove('hidden');
+                document.getElementById('drive-icon-pause').classList.add('hidden');
+                document.getElementById('drive-play-label').textContent = '再生';
+                document.getElementById('drive-disc-ring').classList.add('animate-paused');
+                renderAllTracksList();
+                lucide.createIcons();
+            });
+
+            audio.addEventListener('pause', () => {
+                document.getElementById('icon-play').classList.remove('hidden');
+                document.getElementById('icon-pause').classList.add('hidden');
+                document.getElementById('drive-icon-play').classList.remove('hidden');
+                document.getElementById('drive-icon-pause').classList.add('hidden');
+                document.getElementById('drive-play-label').textContent = '再生';
+                renderAllTracksList();
+                lucide.createIcons();
+            });
+
+            audio.addEventListener('timeupdate', () => {
+                if (!audio.duration || isSeeking) return;
+                const progress = (audio.currentTime / audio.duration) * 100;
+                seekBar.value = progress;
+                const formattedCurrent = formatTime(audio.currentTime);
+                document.getElementById('time-current').textContent = formattedCurrent;
+                document.getElementById('drive-time-current').textContent = formattedCurrent;
+                document.getElementById('drive-progress-bar').style.width = `${progress}%`;
+            });
+
+            audio.addEventListener('loadedmetadata', () => {
+                const formattedTotal = formatTime(audio.duration);
+                document.getElementById('time-total').textContent = formattedTotal;
+                document.getElementById('drive-time-total').textContent = formattedTotal;
+            });
+            // シークバー操作（コツ3: ドラッグ中は自動更新を止めて滑らかに）
+            seekBar.addEventListener('pointerdown', () => { isSeeking = true; });
+            seekBar.addEventListener('pointerup', () => { isSeeking = false; });
+            seekBar.addEventListener('input', () => {
+                if (!audio.duration) return;
+                const seekTo = (seekBar.value / 100) * audio.duration;
+                audio.currentTime = seekTo;
+                document.getElementById('time-current').textContent = formatTime(seekTo);
+            });
+
+            audio.addEventListener('timeupdate', () => {
+                if (!audio.duration) return;
+                const progress = (audio.currentTime / audio.duration) * 100;
+                seekBar.value = progress;
+                document.getElementById('time-current').textContent = formatTime(audio.currentTime);
+            });
+
+            audio.addEventListener('loadedmetadata', () => {
+                document.getElementById('time-total').textContent = formatTime(audio.duration);
+            });
+
+            audio.addEventListener('ended', () => {
+                if (repeatMode === 'one') {
+                    audio.currentTime = 0;
+                    audio.play();
+                } else {
+                    playNext();
+                }
+            });
+
+            // シークバー操作
+            seekBar.addEventListener('input', () => {
+                if (!audio.duration) return;
+                const seekTo = (seekBar.value / 100) * audio.duration;
+                audio.currentTime = seekTo;
+            });
+
+            // プレイリスト作成モーダル
+            const modalCreate = document.getElementById('modal-create-playlist');
+            const inputPlName = document.getElementById('input-playlist-name');
+            document.getElementById('btn-create-playlist').addEventListener('click', () => {
+                inputPlName.value = '';
+                modalCreate.classList.remove('hidden');
+                inputPlName.focus();
+            });
+            document.getElementById('btn-create-random-playlist').addEventListener('click', createRandomPlaylist);
+            document.getElementById('btn-cancel-create').addEventListener('click', () => {
+                modalCreate.classList.add('hidden');
+            });
+            document.getElementById('btn-confirm-create').addEventListener('click', async () => {
+                if (inputPlName.value.trim()) {
+                    await createPlaylist(inputPlName.value);
+                    modalCreate.classList.add('hidden');
+                }
+            });
+
+            // プレイリスト詳細画面のボタン
+            document.getElementById('btn-add-random-to-current').addEventListener('click', () => {
+                if (activePlaylistId) addRandomTracksToPlaylist(activePlaylistId);
+            });
+            document.getElementById('btn-back-playlists').addEventListener('click', () => {
+                activePlaylistId = null;
+                document.getElementById('view-playlist-detail').classList.add('hidden');
+                document.getElementById('view-playlists').classList.remove('hidden');
+            });
+
+            document.getElementById('btn-play-playlist').addEventListener('click', () => {
+                if (activePlaylistId) playPlaylistFromIndex(activePlaylistId, 0);
+            });
+
+            document.getElementById('btn-delete-playlist').addEventListener('click', async () => {
+                if (!activePlaylistId) return;
+                await dbOp.delete('playlists', activePlaylistId);
+                activePlaylistId = null;
+                await loadData();
+                document.getElementById('view-playlist-detail').classList.add('hidden');
+                document.getElementById('view-playlists').classList.remove('hidden');
+                renderAll();
+                showToast('プレイリストを削除しました');
+            });
+
+            // 曲メニューモーダル閉じる & 削除
+            document.getElementById('btn-close-track-menu').addEventListener('click', () => {
+                document.getElementById('modal-track-menu').classList.add('hidden');
+            });
+            document.getElementById('btn-delete-track-permanently').addEventListener('click', () => {
+                if (selectedTrackIdForMenu) {
+                    deleteTrackPermanently(selectedTrackIdForMenu);
+                }
+            });
+        }
+
+        function switchTab(tab) {
+            activeTab = tab;
+            activePlaylistId = null;
+            const tabAll = document.getElementById('tab-all');
+            const tabPl = document.getElementById('tab-playlists');
+            const viewAll = document.getElementById('view-all');
+            const viewPl = document.getElementById('view-playlists');
+            const viewDetail = document.getElementById('view-playlist-detail');
+
+            viewDetail.classList.add('hidden');
+
+            if (tab === 'all') {
+                tabAll.className = 'pb-2.5 text-sm font-semibold border-b-2 border-emerald-500 text-emerald-400 transition-colors flex items-center gap-1.5';
+                tabPl.className = 'pb-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition-colors flex items-center gap-1.5';
+                viewAll.classList.remove('hidden');
+                viewPl.classList.add('hidden');
+            } else {
+                tabPl.className = 'pb-2.5 text-sm font-semibold border-b-2 border-emerald-500 text-emerald-400 transition-colors flex items-center gap-1.5';
+                tabAll.className = 'pb-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition-colors flex items-center gap-1.5';
+                viewPl.classList.remove('hidden');
+                viewAll.classList.add('hidden');
+            }
+        }
+
+        // ==========================================
+        // 9. ユーティリティ関数
+        // ==========================================
+        function formatTime(seconds) {
+            if (!seconds || isNaN(seconds)) return '0:00';
+            const m = Math.floor(seconds / 60);
+            const s = Math.floor(seconds % 60);
+            return `${m}:${s < 10 ? '0' : ''}${s}`;
+        }
+
+        function formatFileSize(bytes) {
+            if (!bytes) return '';
+            const mb = bytes / (1024 * 1024);
+            return `${mb.toFixed(1)} MB`;
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        let toastTimer = null;
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.remove('opacity-0');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('opacity-0');
+            }, 2500);
+        }
+    </script>
+</body>
+</html>
