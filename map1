@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>GeoMemo - 位置・日時・音声メモ記録</title>
+
+    <!-- スマホアプリ化（PWA / ホーム画面追加）用設定 -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="GeoMemo">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#2563eb">
+    <!-- ホーム画面用アイコン (外部画像不要のSVGデータURI) -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%232563eb'/%3E%3Cpath d='M50 20c-13.8 0-25 11.2-25 25 0 18.8 25 35 25 35s25-16.2 25-35c0-13.8-11.2-25-25-25zm0 34c-5 0-9-4-9-9s4-9 9-9 9 4 9 9-4 9-9 9z' fill='white'/%3E%3C/svg%3E">
+    <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%232563eb'/%3E%3Cpath d='M50 20c-13.8 0-25 11.2-25 25 0 18.8 25 35 25 35s25-16.2 25-35c0-13.8-11.2-25-25-25zm0 34c-5 0-9-4-9-9s4-9 9-9 9 4 9 9-4 9-9 9z' fill='white'/%3E%3C/svg%3E">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans JP -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Leaflet CSS & JS for Interactive Map Adjustment -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans JP', 'sans-serif'],
+                    },
+                    colors: {
+                        primary: {
+                            50: '#eff6ff',
+                            100: '#dbeafe',
+                            500: '#3b82f6',
+                            600: '#2563eb',
+                            700: '#1d4ed8',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col select-none">
+
+    <!-- カスタム通知トースト (alertの代替) -->
+    <div id="toast-container" class="fixed top-4 left-1/2 transform -translate-x-1/2 z-50 w-11/12 max-w-sm pointer-events-none flex flex-col gap-2"></div>
+
+    <!-- ヘッダー -->
+    <header class="bg-white/90 backdrop-blur-md border-b border-slate-200 sticky top-0 z-30 px-4 py-3 flex items-center justify-between shadow-sm">
+        <div class="flex items-center gap-2">
+            <div class="bg-primary-600 text-white p-2 rounded-xl shadow-sm">
+                <i data-lucide="map-pin" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <h1 class="font-bold text-lg tracking-tight text-slate-900 leading-none">GeoMemo</h1>
+                <p class="text-[11px] text-slate-500 mt-0.5">現在地・日時・音声ライフログ</p>
+            </div>
+        </div>
+        <button id="btn-export" class="text-xs font-medium text-slate-600 hover:text-primary-600 bg-slate-100 hover:bg-primary-50 px-3 py-2 rounded-xl transition flex items-center gap-1.5" title="データをJSON形式でコピー">
+            <i data-lucide="share" class="w-4 h-4"></i>
+            <span>書き出し</span>
+        </button>
+    </header>
+
+    <!-- メインコンテンツエリア -->
+    <main class="flex-1 w-full max-w-md mx-auto px-4 pt-5 pb-28 flex flex-col gap-6">
+
+        <!-- ワンタップ記録アクションカード -->
+        <section class="bg-gradient-to-br from-primary-600 to-indigo-700 rounded-3xl p-6 text-white shadow-lg shadow-primary-500/20 relative overflow-hidden">
+            <div class="relative z-10 flex flex-col items-center text-center">
+                <span class="text-xs font-medium bg-white/20 backdrop-blur-sm px-3 py-1 rounded-full mb-3 flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span id="live-clock">現在時刻を取得中...</span>
+                </span>
+                
+                <h2 class="text-lg font-bold mb-1">今いる場所と時間を記録</h2>
+                <p class="text-xs text-primary-100 mb-5">ボタンをタップしてGPS位置情報と現在日時を保存します</p>
+
+                <!-- 大きな記録ボタン -->
+                <button id="btn-record-now" class="w-full bg-white text-primary-700 hover:bg-primary-50 active:scale-95 transition-all duration-150 font-bold py-4 px-6 rounded-2xl shadow-md flex items-center justify-center gap-3 text-base">
+                    <i data-lucide="navigation" class="w-6 h-6 fill-primary-600 text-primary-600"></i>
+                    <span id="btn-record-text">現在地と日時を記録する</span>
+                </button>
+            </div>
+            <!-- 装飾用背景円 -->
+            <div class="absolute -right-8 -bottom-8 w-36 h-36 bg-white/10 rounded-full blur-xl pointer-events-none"></div>
+            <div class="absolute -left-8 -top-8 w-28 h-28 bg-indigo-400/20 rounded-full blur-lg pointer-events-none"></div>
+        </section>
+
+        <!-- 記録一覧セクション -->
+        <section class="flex flex-col gap-3">
+            <div class="flex items-center justify-between px-1">
+                <h3 class="font-bold text-sm text-slate-700 flex items-center gap-1.5">
+                    <i data-lucide="history" class="w-4 h-4 text-slate-500"></i>
+                    <span>記録履歴 (<span id="record-count">0</span>)</span>
+                </h3>
+                <span class="text-[11px] text-slate-400">タップして編集・音声メモ追加</span>
+            </div>
+
+            <!-- 空状態メッセージ -->
+            <div id="empty-state" class="bg-white border border-dashed border-slate-300 rounded-2xl p-8 text-center flex flex-col items-center justify-center gap-2">
+                <div class="bg-slate-100 p-3 rounded-full text-slate-400 mb-1">
+                    <i data-lucide="compass" class="w-6 h-6"></i>
+                </div>
+                <p class="text-sm font-medium text-slate-600">まだ記録がありません</p>
+                <p class="text-xs text-slate-400">上のボタンを押して最初のスポットを記録しましょう</p>
+            </div>
+
+            <!-- 履歴リストコンテナ -->
+            <div id="records-list" class="flex flex-col gap-3"></div>
+        </section>
+    </main>
+
+    <!-- 詳細・編集モーダル (位置調整・時刻調整・テキスト＆音声メモ) -->
+    <div id="edit-modal" class="fixed inset-0 z-40 hidden">
+        <!-- 背景オーバーレイ -->
+        <div id="modal-backdrop" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"></div>
+        
+        <!-- モーダルシート (スマホ下からスライドアップ風) -->
+        <div class="fixed inset-x-0 bottom-0 sm:inset-0 sm:flex sm:items-center sm:justify-center pointer-events-none">
+            <div class="bg-white w-full max-w-md mx-auto rounded-t-3xl sm:rounded-3xl shadow-2xl pointer-events-auto max-h-[92vh] flex flex-col overflow-hidden">
+                
+                <!-- モーダルヘッダー -->
+                <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-white sticky top-0 z-10">
+                    <h3 class="font-bold text-base text-slate-800 flex items-center gap-2">
+                        <i data-lucide="edit-3" class="w-4 h-4 text-primary-600"></i>
+                        <span>記録の編集・メモ</span>
+                    </h3>
+                    <button id="btn-close-modal" class="p-2 rounded-full hover:bg-slate-100 text-slate-500">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <!-- モーダルスクロールボディ -->
+                <div class="p-5 overflow-y-auto flex-1 flex flex-col gap-5 select-text">
+                    <input type="hidden" id="edit-id">
+
+                    <!-- 1. 日時の調整 -->
+                    <div class="flex flex-col gap-1.5">
+                        <label class="text-xs font-bold text-slate-600 flex items-center gap-1.5">
+                            <i data-lucide="clock" class="w-3.5 h-3.5 text-primary-600"></i>
+                            <span>記録日時（あとから調整可能）</span>
+                        </label>
+                        <input type="datetime-local" id="edit-datetime" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary-500">
+                    </div>
+
+                    <!-- 2. 位置の調整 (地図＆場所名) -->
+                    <div class="flex flex-col gap-2">
+                        <div class="flex items-center justify-between">
+                            <label class="text-xs font-bold text-slate-600 flex items-center gap-1.5">
+                                <i data-lucide="map-pin" class="w-3.5 h-3.5 text-rose-500"></i>
+                                <span>位置情報（ピンをドラッグして微調整）</span>
+                            </label>
+                            <button type="button" id="btn-recenter-gps" class="text-[11px] font-medium text-primary-600 hover:underline flex items-center gap-1">
+                                <i data-lucide="crosshair" class="w-3 h-3"></i>現在地に戻す
+                            </button>
+                        </div>
+
+                        <!-- 場所のタイトル/住所入力 -->
+                        <input type="text" id="edit-place-name" placeholder="場所の名前やメモ（例：〇〇駅、カフェなど）" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary-500">
+
+                        <!-- インタラクティブ地図コンテナ -->
+                        <div class="w-full h-44 rounded-2xl overflow-hidden border border-slate-200 relative z-0">
+                            <div id="edit-map" class="w-full h-full"></div>
+                        </div>
+                        <div class="flex items-center justify-between text-[11px] text-slate-400 px-1">
+                            <span id="edit-coords-display">緯度: ---, 経度: ---</span>
+                            <span>地図タップでも移動可</span>
+                        </div>
+                    </div>
+
+                    <!-- 3. テキストメモ ＆ 音声入力・録音 -->
+                    <div class="flex flex-col gap-2">
+                        <div class="flex items-center justify-between">
+                            <label class="text-xs font-bold text-slate-600 flex items-center gap-1.5">
+                                <i data-lucide="file-text" class="w-3.5 h-3.5 text-amber-500"></i>
+                                <span>メモ（テキスト・音声）</span>
+                            </label>
+                        </div>
+
+                        <!-- 音声アクションバー -->
+                        <div class="grid grid-cols-2 gap-2">
+                            <!-- 音声認識で文字起こし -->
+                            <button type="button" id="btn-speech-to-text" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+                                <i data-lucide="mic" class="w-4 h-4"></i>
+                                <span id="speech-btn-label">音声で文字入力</span>
+                            </button>
+
+                            <!-- ボイスメモ録音 (Audio) -->
+                            <button type="button" id="btn-audio-record" class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+                                <i data-lucide="disc" class="w-4 h-4"></i>
+                                <span id="audio-btn-label">ボイス録音</span>
+                            </button>
+                        </div>
+
+                        <!-- 録音済み音声プレーヤー表示エリア -->
+                        <div id="audio-player-box" class="hidden bg-slate-100 rounded-xl p-2.5 flex items-center justify-between gap-2">
+                            <audio id="edit-audio-player" controls class="h-8 w-full"></audio>
+                            <button type="button" id="btn-delete-audio" class="p-2 text-slate-400 hover:text-rose-600 rounded-lg" title="音声データを削除">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+
+                        <!-- メモテキストエリア -->
+                        <textarea id="edit-memo" rows="3" placeholder="この場所での出来事や気づきをメモ..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary-500 resize-none"></textarea>
+                    </div>
+                </div>
+
+                <!-- モーダルフッター (保存・削除) -->
+                <div class="p-4 border-t border-slate-100 bg-slate-50 flex items-center gap-3">
+                    <button type="button" id="btn-delete-record" class="p-3 rounded-xl bg-white border border-slate-200 text-rose-600 hover:bg-rose-50 transition" title="この記録を削除">
+                        <i data-lucide="trash-2" class="w-5 h-5"></i>
+                    </button>
+                    <button type="button" id="btn-save-record" class="flex-1 bg-primary-600 hover:bg-primary-700 text-white font-bold py-3 px-5 rounded-xl shadow-sm transition flex items-center justify-center gap-2">
+                        <i data-lucide="check" class="w-5 h-5"></i>
+                        <span>変更を保存する</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 確認ダイアログモーダル (confirmの代替) -->
+    <div id="confirm-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+        <div class="bg-white rounded-2xl max-w-xs w-full p-5 shadow-xl flex flex-col gap-4">
+            <h4 class="font-bold text-slate-800 text-base">記録を削除しますか？</h4>
+            <p class="text-xs text-slate-500">この操作は取り消せません。保存された位置情報とメモが完全に削除されます。</p>
+            <div class="flex gap-2 justify-end">
+                <button id="btn-confirm-cancel" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200">キャンセル</button>
+                <button id="btn-confirm-ok" class="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700">削除する</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * GeoMemo アプリケーションロジック
+         * - 現在地(GPS)と日時のワンタップ記録
+         * - Leaflet地図を使った位置のドラッグ微調整＆逆ジオコーディング(住所推定)
+         * - 日時のあとからの変更
+         * - Web Speech APIによる音声文字起こし & MediaRecorderによるボイスメモ録音
+         */
+
+        // アプリ状態管理
+        let records = [];
+        let map = null;
+        let marker = null;
+        let currentEditCoords = { lat: 35.681236, lng: 139.767125 }; // デフォルト(東京駅)
+        let currentAudioBase64 = null;
+
+        // 音声録音関連
+        let mediaRecorder = null;
+        let audioChunks = [];
+        let isRecordingAudio = false;
+
+        // 音声認識関連
+        let recognition = null;
+        let isRecognizingSpeech = false;
+
+        // 初期化処理
+        document.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            loadRecords();
+            startLiveClock();
+            setupEventListeners();
+            initSpeechRecognition();
+            renderRecords();
+        });
+
+        // ライブ時計の更新
+        function startLiveClock() {
+            const clockEl = document.getElementById('live-clock');
+            const update = () => {
+                const now = new Date();
+                clockEl.textContent = now.toLocaleString('ja-JP', {
+                    year: 'numeric', month: '2-digit', day: '2-digit',
+                    hour: '2-digit', minute: '2-digit', second: '2-digit'
+                });
+            };
+            update();
+            setInterval(update, 1000);
+        }
+
+        // トースト通知表示 (alert代替)
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const bgColors = {
+                info: 'bg-slate-800 text-white',
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-rose-600 text-white',
+                warning: 'bg-amber-600 text-white'
+            };
+            toast.className = `${bgColors[type]} text-xs font-medium px-4 py-3 rounded-2xl shadow-lg flex items-center justify-between transition-all duration-300 transform translate-y-0 opacity-100`;
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', '-translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        // LocalStorageからの読み込み・保存
+        function loadRecords() {
+            try {
+                const saved = localStorage.getItem('geomemo_records_v1');
+                if (saved) {
+                    records = JSON.parse(saved);
+                }
+            } catch (e) {
+                console.error('Failed to load records:', e);
+                records = [];
+            }
+        }
+
+        function saveRecordsToStorage() {
+            try {
+                localStorage.setItem('geomemo_records_v1', JSON.stringify(records));
+            } catch (e) {
+                showToast('保存容量の上限に達しました。古い音声メモを削除してください。', 'error');
+            }
+        }
+
+        // 日時フォーマット変換 (input[type="datetime-local"]用)
+        function toLocalISOString(date) {
+            const pad = (n) => String(n).padStart(2, '0');
+            return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+        }
+
+        // OpenStreetMap Nominatim による簡易住所取得 (無料・APIキー不要)
+        async function fetchPlaceName(lat, lng) {
+            try {
+                const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=16&addressdetails=1`, {
+                    headers: { 'Accept-Language': 'ja' }
+                });
+                if (!res.ok) return '';
+                const data = await res.json();
+                if (data && data.address) {
+                    const a = data.address;
+                    const parts = [
+                        a.province || a.state,
+                        a.city || a.town || a.village || a.suburb,
+                        a.neighbourhood || a.road || a.amenity || a.building
+                    ].filter(Boolean);
+                    return parts.join(' ') || data.display_name.split(',')[0];
+                }
+            } catch (e) {
+                // オフラインや制限時は空文字を返す
+            }
+            return '';
+        }
+
+        // ワンタップ記録ボタンの処理
+        async function handleRecordNow() {
+            const btn = document.getElementById('btn-record-now');
+            const btnText = document.getElementById('btn-record-text');
+            
+            btn.disabled = true;
+            btnText.textContent = '位置情報を取得中...';
+
+            const now = new Date();
+            const timestamp = toLocalISOString(now);
+
+            const createRecord = async (lat, lng, isFallback = false) => {
+                const placeName = await fetchPlaceName(lat, lng);
+                const newRecord = {
+                    id: Date.now().toString(),
+                    datetime: timestamp,
+                    lat: lat,
+                    lng: lng,
+                    placeName: placeName || (isFallback ? '位置未取得（地図で調整可能）' : '名称未設定のスポット'),
+                    memo: '',
+                    audioData: null
+                };
+
+                records.unshift(newRecord);
+                saveRecordsToStorage();
+                renderRecords();
+
+                btn.disabled = false;
+                btnText.textContent = '現在地と日時を記録する';
+
+                if (isFallback) {
+                    showToast('GPSがオフのため仮の位置で記録しました。地図で調整できます。', 'warning');
+                } else {
+                    showToast('現在地と日時を記録しました！メモを追加できます。', 'success');
+                }
+
+                // 記録後すぐにメモや位置調整ができるように編集モーダルを開く
+                openEditModal(newRecord.id);
+            };
+
+            if ('geolocation' in navigator) {
+                navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                        createRecord(position.coords.latitude, position.coords.longitude, false);
+                    },
+                    (error) => {
+                        console.warn('Geolocation error:', error);
+                        // 許可されない/PC環境等の場合はデフォルト座標で作成し、あとから地図で調整できるようにする
+                        createRecord(35.681236, 139.767125, true);
+                    },
+                    { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+                );
+            } else {
+                createRecord(35.681236, 139.767125, true);
+            }
+        }
+
+        // 記録一覧のレンダリング
+        function renderRecords() {
+            const listEl = document.getElementById('records-list');
+            const emptyEl = document.getElementById('empty-state');
+            const countEl = document.getElementById('record-count');
+
+            // 日時順にソート（新しい順）
+            records.sort((a, b) => new Date(b.datetime) - new Date(a.datetime));
+
+            countEl.textContent = records.length;
+            listEl.innerHTML = '';
+
+            if (records.length === 0) {
+                emptyEl.classList.remove('hidden');
+                return;
+            }
+            emptyEl.classList.add('hidden');
+
+            records.forEach(rec => {
+                const dateObj = new Date(rec.datetime);
+                const formattedDate = isNaN(dateObj) ? rec.datetime : dateObj.toLocaleString('ja-JP', {
+                    year: 'numeric', month: 'short', day: 'numeric',
+                    weekday: 'short', hour: '2-digit', minute: '2-digit'
+                });
+
+                const card = document.createElement('div');
+                card.className = 'bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs hover:border-primary-300 transition active:scale-[0.99] cursor-pointer flex flex-col gap-2.5';
+                card.onclick = (e) => {
+                    // 音声プレーヤー操作時はモーダルを開かない
+                    if (e.target.tagName === 'AUDIO') return;
+                    openEditModal(rec.id);
+                };
+
+                const hasMemo = rec.memo && rec.memo.trim().length > 0;
+                const hasAudio = !!rec.audioData;
+
+                card.innerHTML = `
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="flex items-center gap-1.5 text-xs font-semibold text-primary-600 bg-primary-50 px-2.5 py-1 rounded-lg">
+                            <i data-lucide="calendar-clock" class="w-3.5 h-3.5"></i>
+                            <span>${formattedDate}</span>
+                        </div>
+                        <div class="flex items-center gap-1 text-slate-400">
+                            ${hasAudio ? '<span class="bg-rose-50 text-rose-600 p-1 rounded-md" title="音声メモあり"><i data-lucide="volume-2" class="w-3.5 h-3.5"></i></span>' : ''}
+                            <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                        </div>
+                    </div>
+
+                    <div>
+                        <h4 class="font-bold text-slate-800 text-sm flex items-center gap-1.5">
+                            <i data-lucide="map-pin" class="w-4 h-4 text-rose-500 shrink-0"></i>
+                            <span class="truncate">${escapeHTML(rec.placeName || '名称未設定の場所')}</span>
+                        </h4>
+                        <p class="text-[11px] text-slate-400 pl-5 mt-0.5 font-mono">
+                            ${Number(rec.lat).toFixed(5)}, ${Number(rec.lng).toFixed(5)}
+                        </p>
+                    </div>
+
+                    ${hasMemo ? `
+                        <div class="bg-slate-50 rounded-xl p-2.5 text-xs text-slate-700 leading-relaxed border border-slate-100 whitespace-pre-wrap">${escapeHTML(rec.memo)}</div>
+                    ` : `
+                        <div class="text-[11px] text-slate-400 italic pl-1">タップしてメモや音声を追加...</div>
+                    `}
+
+                    ${hasAudio ? `
+                        <div class="pt-1" onclick="event.stopPropagation()">
+                            <audio src="${rec.audioData}" controls class="w-full h-8 rounded-lg"></audio>
+                        </div>
+                    ` : ''}
+                `;
+                listEl.appendChild(card);
+            });
+
+            lucide.createIcons();
+        }
+
+        // XSS対策エスケープ
+        function escapeHTML(str) {
+            return str.replace(/[&<>'"]/g, tag => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
+            }[tag]));
+        }
+
+        // 編集モーダルを開く
+        function openEditModal(id) {
+            const rec = records.find(r => r.id === id);
+            if (!rec) return;
+
+            document.getElementById('edit-id').value = rec.id;
+            document.getElementById('edit-datetime').value = rec.datetime;
+            document.getElementById('edit-place-name').value = rec.placeName || '';
+            document.getElementById('edit-memo').value = rec.memo || '';
+
+            currentEditCoords = { lat: Number(rec.lat), lng: Number(rec.lng) };
+            updateCoordsDisplay();
+
+            // 音声データのセット
+            currentAudioBase64 = rec.audioData || null;
+            updateAudioPlayerUI();
+
+            const modal = document.getElementById('edit-modal');
+            modal.classList.remove('hidden');
+
+            // 地図の初期化または更新
+            setTimeout(() => {
+                initOrUpdateMap(currentEditCoords.lat, currentEditCoords.lng);
+            }, 100);
+        }
+
+        function closeEditModal() {
+            stopSpeechRecognition();
+            stopAudioRecording();
+            document.getElementById('edit-modal').classList.add('hidden');
+        }
+
+        function updateCoordsDisplay() {
+            document.getElementById('edit-coords-display').textContent = 
+                `緯度: ${currentEditCoords.lat.toFixed(5)}, 経度: ${currentEditCoords.lng.toFixed(5)}`;
+        }
+
+        // Leaflet地図の初期化・更新（ドラッグで位置微調整可能）
+        function initOrUpdateMap(lat, lng) {
+            if (!map) {
+                map = L.map('edit-map').setView([lat, lng], 16);
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '&copy; OpenStreetMap'
+                }).addTo(map);
+
+                marker = L.marker([lat, lng], { draggable: true }).addTo(map);
+
+                // マーカーをドラッグしたときの処理
+                marker.on('dragend', async function(e) {
+                    const pos = marker.getLatLng();
+                    currentEditCoords = { lat: pos.lat, lng: pos.lng };
+                    updateCoordsDisplay();
+                    const newName = await fetchPlaceName(pos.lat, pos.lng);
+                    if (newName) {
+                        document.getElementById('edit-place-name').value = newName;
+                    }
+                });
+
+                // 地図をタップしたときもマーカーを移動
+                map.on('click', async function(e) {
+                    marker.setLatLng(e.latlng);
+                    currentEditCoords = { lat: e.latlng.lat, lng: e.latlng.lng };
+                    updateCoordsDisplay();
+                    const newName = await fetchPlaceName(e.latlng.lat, e.latlng.lng);
+                    if (newName) {
+                        document.getElementById('edit-place-name').value = newName;
+                    }
+                });
+            } else {
+                map.invalidateSize();
+                map.setView([lat, lng], 16);
+                marker.setLatLng([lat, lng]);
+            }
+        }
+
+        // 編集内容の保存
+        function saveEditedRecord() {
+            const id = document.getElementById('edit-id').value;
+            const idx = records.findIndex(r => r.id === id);
+            if (idx === -1) return;
+
+            records[idx].datetime = document.getElementById('edit-datetime').value;
+            records[idx].placeName = document.getElementById('edit-place-name').value.trim() || '名称未設定のスポット';
+            records[idx].memo = document.getElementById('edit-memo').value;
+            records[idx].lat = currentEditCoords.lat;
+            records[idx].lng = currentEditCoords.lng;
+            records[idx].audioData = currentAudioBase64;
+
+            saveRecordsToStorage();
+            renderRecords();
+            closeEditModal();
+            showToast('記録を更新しました', 'success');
+        }
+
+        // ==========================================
+        // 音声入力（文字起こし）機能 (Web Speech API)
+        // ==========================================
+        function initSpeechRecognition() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRecognition) return;
+
+            recognition = new SpeechRecognition();
+            recognition.lang = 'ja-JP';
+            recognition.interimResults = false;
+            recognition.continuous = false;
+
+            recognition.onstart = () => {
+                isRecognizingSpeech = true;
+                const btn = document.getElementById('btn-speech-to-text');
+                const label = document.getElementById('speech-btn-label');
+                btn.classList.add('bg-indigo-600', 'text-white', 'animate-pulse');
+                btn.classList.remove('bg-indigo-50', 'text-indigo-700');
+                label.textContent = '話してください...';
+            };
+
+            recognition.onresult = (event) => {
+                const transcript = event.results[0][0].transcript;
+                const memoEl = document.getElementById('edit-memo');
+                const currentText = memoEl.value;
+                memoEl.value = currentText ? `${currentText}\n${transcript}` : transcript;
+                showToast('音声をテキストに変換しました', 'success');
+            };
+
+            recognition.onerror = (event) => {
+                showToast('音声認識エラー: マイク許可を確認してください', 'error');
+            };
+
+            recognition.onend = () => {
+                stopSpeechRecognition();
+            };
+        }
+
+        function toggleSpeechRecognition() {
+            if (!recognition) {
+                showToast('お使いのブラウザは音声文字起こしに対応していません', 'warning');
+                return;
+            }
+            if (isRecognizingSpeech) {
+                stopSpeechRecognition();
+            } else {
+                try {
+                    recognition.start();
+                } catch (e) {
+                    console.error(e);
+                }
+            }
+        }
+
+        function stopSpeechRecognition() {
+            if (recognition && isRecognizingSpeech) {
+                recognition.stop();
+            }
+            isRecognizingSpeech = false;
+            const btn = document.getElementById('btn-speech-to-text');
+            const label = document.getElementById('speech-btn-label');
+            btn.classList.remove('bg-indigo-600', 'text-white', 'animate-pulse');
+            btn.classList.add('bg-indigo-50', 'text-indigo-700');
+            label.textContent = '音声で文字入力';
+        }
+
+        // ==========================================
+        // ボイスメモ録音機能 (MediaRecorder API)
+        // ==========================================
+        async function toggleAudioRecording() {
+            if (isRecordingAudio) {
+                stopAudioRecording();
+                return;
+            }
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                showToast('お使いの環境では音声録音がサポートされていません', 'warning');
+                return;
+            }
+
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                mediaRecorder = new MediaRecorder(stream);
+                audioChunks = [];
+
+                mediaRecorder.ondataavailable = (e) => {
+                    if (e.data.size > 0) audioChunks.push(e.data);
+                };
+
+                mediaRecorder.onstop = () => {
+                    const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+                    const reader = new FileReader();
+                    reader.readAsDataURL(audioBlob);
+                    reader.onloadend = () => {
+                        currentAudioBase64 = reader.result;
+                        updateAudioPlayerUI();
+                        showToast('ボイスメモを録音しました', 'success');
+                    };
+                    stream.getTracks().forEach(track => track.stop());
+                };
+
+                mediaRecorder.start();
+                isRecordingAudio = true;
+
+                const btn = document.getElementById('btn-audio-record');
+                const label = document.getElementById('audio-btn-label');
+                btn.classList.add('bg-rose-600', 'text-white', 'animate-pulse');
+                btn.classList.remove('bg-rose-50', 'text-rose-700');
+                label.textContent = '録音停止 (タップ)';
+            } catch (err) {
+                showToast('マイクへのアクセスが拒否されました', 'error');
+            }
+        }
+
+        function stopAudioRecording() {
+            if (mediaRecorder && isRecordingAudio) {
+                mediaRecorder.stop();
+            }
+            isRecordingAudio = false;
+            const btn = document.getElementById('btn-audio-record');
+            const label = document.getElementById('audio-btn-label');
+            btn.classList.remove('bg-rose-600', 'text-white', 'animate-pulse');
+            btn.classList.add('bg-rose-50', 'text-rose-700');
+            label.textContent = 'ボイス録音';
+        }
+
+        function updateAudioPlayerUI() {
+            const box = document.getElementById('audio-player-box');
+            const player = document.getElementById('edit-audio-player');
+            if (currentAudioBase64) {
+                player.src = currentAudioBase64;
+                box.classList.remove('hidden');
+            } else {
+                player.src = '';
+                box.classList.add('hidden');
+            }
+        }
+
+        // イベントリスナーの登録
+        function setupEventListeners() {
+            // 現在地記録ボタン
+            document.getElementById('btn-record-now').addEventListener('click', handleRecordNow);
+
+            // モーダル閉じる
+            document.getElementById('btn-close-modal').addEventListener('click', closeEditModal);
+            document.getElementById('modal-backdrop').addEventListener('click', closeEditModal);
+
+            // 保存ボタン
+            document.getElementById('btn-save-record').addEventListener('click', saveEditedRecord);
+
+            // 現在地に再取得ボタン（編集モーダル内）
+            document.getElementById('btn-recenter-gps').addEventListener('click', () => {
+                if ('geolocation' in navigator) {
+                    showToast('現在地を再取得しています...', 'info');
+                    navigator.geolocation.getCurrentPosition(async (pos) => {
+                        currentEditCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+                        updateCoordsDisplay();
+                        initOrUpdateMap(currentEditCoords.lat, currentEditCoords.lng);
+                        const name = await fetchPlaceName(currentEditCoords.lat, currentEditCoords.lng);
+                        if (name) document.getElementById('edit-place-name').value = name;
+                        showToast('現在地に更新しました', 'success');
+                    }, () => {
+                        showToast('現在地を取得できませんでした', 'error');
+                    });
+                }
+            });
+
+            // 音声認識 & ボイス録音ボタン
+            document.getElementById('btn-speech-to-text').addEventListener('click', toggleSpeechRecognition);
+            document.getElementById('btn-audio-record').addEventListener('click', toggleAudioRecording);
+
+            // 音声データ削除
+            document.getElementById('btn-delete-audio').addEventListener('click', () => {
+                currentAudioBase64 = null;
+                updateAudioPlayerUI();
+                showToast('音声メモを削除しました', 'info');
+            });
+
+            // レコード削除確認ダイアログ
+            document.getElementById('btn-delete-record').addEventListener('click', () => {
+                document.getElementById('confirm-modal').classList.remove('hidden');
+            });
+            document.getElementById('btn-confirm-cancel').addEventListener('click', () => {
+                document.getElementById('confirm-modal').classList.add('hidden');
+            });
+            document.getElementById('btn-confirm-ok').addEventListener('click', () => {
+                const id = document.getElementById('edit-id').value;
+                records = records.filter(r => r.id !== id);
+                saveRecordsToStorage();
+                renderRecords();
+                document.getElementById('confirm-modal').classList.add('hidden');
+                closeEditModal();
+                showToast('記録を削除しました', 'info');
+            });
+
+            // データ書き出し（クリップボードコピー）
+            document.getElementById('btn-export').addEventListener('click', () => {
+                if (records.length === 0) {
+                    showToast('書き出す記録がありません', 'warning');
+                    return;
+                }
+                const textSummary = records.map(r => 
+                    `【${r.datetime.replace('T', ' ')}】${r.placeName}\n位置: ${r.lat.toFixed(5)}, ${r.lng.toFixed(5)}\nメモ: ${r.memo || '(なし)'}`
+                ).join('\n--------------------\n');
+
+                const textarea = document.createElement('textarea');
+                textarea.value = textSummary;
+                document.body.appendChild(textarea);
+                textarea.select();
+                document.execCommand('copy');
+                document.body.removeChild(textarea);
+                showToast('全記録のテキストをクリップボードにコピーしました', 'success');
+            });
+        }
+    </script>
+</body>
+</html>
